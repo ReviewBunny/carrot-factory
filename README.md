@@ -1,2 +1,2 @@
 # carrot-factory
-Creates carrots! 
+Creates carrots, and lots of them! 
