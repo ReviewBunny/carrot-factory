@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🥕 Carrot Factory</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #87CEEB; }
+    @keyframes spinSlow { to { transform: rotate(360deg); } }
+    @keyframes spinFast { to { transform: rotate(360deg); } }
+    @keyframes leafPuff {
+      0%   { transform: translateY(0) scale(0.6) rotate(-10deg); opacity: 0.9; }
+      100% { transform: translateY(-50px) scale(1.4) rotate(20deg); opacity: 0; }
+    }
+    @keyframes blinkEl {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.1; }
+    }
+    @keyframes blink0 { 0%,100%{opacity:1} 50%{opacity:0} }
+    @keyframes blink1 { 0%,100%{opacity:0.5} 50%{opacity:1} }
+    @keyframes blink2 { 0%,100%{opacity:1} 33%{opacity:0} 66%{opacity:0.7} }
+    @keyframes wobble {
+      0%, 100% { transform: translateX(-40%) rotate(35deg); }
+      50%      { transform: translateX(-30%) rotate(55deg); }
+    }
+    @keyframes fallDown {
+      0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(60px) rotate(180deg); opacity: 0; }
+    }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20%     { transform: translateX(-6px) rotate(-1deg); }
+      40%     { transform: translateX(6px) rotate(1deg); }
+      60%     { transform: translateX(-4px); }
+      80%     { transform: translateX(4px); }
+    }
+    @keyframes overdrivePulse {
+      0%,100% { filter: brightness(1) saturate(1); }
+      50%     { filter: brightness(1.4) saturate(2) hue-rotate(20deg); }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // ── helpers ──────────────────────────────────────────────────────────────
+    function spawnInterval(lever) {
+      if (lever <= 0) return null;
+      return Math.round(3000 - (lever / 100) * 2780);
+    }
+    function beltSpeed(lever) {
+      return 1 + (lever / 100) * 14;
+    }
+    let uid = 0;
+    function nextId() { return ++uid; }
+
+    // ── CarrotBox ────────────────────────────────────────────────────────────
+    function CarrotBox({ count }) {
+      const carrots = Math.min(count, 30);
+      return (
+        <div style={{ width:120, flexShrink:0, display:"flex", flexDirection:"column", alignItems:"center", gap:4 }}>
+          <div style={{
+            width:110, minHeight:100,
+            background:"linear-gradient(180deg,#8B4513 0%,#A0522D 100%)",
+            border:"4px solid #5C2D0A",
+            borderRadius:"6px 6px 14px 14px",
+            position:"relative",
+            display:"flex", flexWrap:"wrap",
+            alignContent:"flex-end",
+            padding:"6px 4px 4px", gap:1,
+            overflow:"hidden",
+            boxShadow:"inset 0 -4px 12px rgba(0,0,0,0.3), 0 4px 0 #3a1a04",
+          }}>
+            <div style={{ position:"absolute", inset:0,
+              backgroundImage:"repeating-linear-gradient(90deg,transparent,transparent 18px,rgba(0,0,0,0.08) 18px,rgba(0,0,0,0.08) 20px)",
+              pointerEvents:"none" }} />
+            <div style={{ position:"absolute", top:0, left:0, right:0, height:4, background:"#5C2D0A", zIndex:2 }} />
+            {[25,50,75].map(p=>(
+              <div key={p} style={{ position:"absolute", top:`${p}%`, left:0, right:0, height:3, background:"rgba(0,0,0,0.15)", zIndex:2 }} />
+            ))}
+            {Array.from({length:carrots}).map((_,i)=>(
+              <span key={i} style={{ fontSize:"1.1rem", lineHeight:1 }}>🥕</span>
+            ))}
+          </div>
+          <div style={{
+            background:"#3d8b1f", border:"3px solid #2a5e12", borderRadius:6,
+            color:"#fff", fontFamily:"'Comic Sans MS','Chalkboard SE',cursive",
+            fontWeight:900, fontSize:"0.75rem", padding:"3px 10px",
+            boxShadow:"0 3px 0 #1a3d09", textAlign:"center", whiteSpace:"nowrap",
+          }}>
+            🥕 CARROTS<br/>
+            <span style={{ fontSize:"1.1rem", color:"#d4ff88" }}>{count}</span>
+          </div>
+        </div>
+      );
+    }
+
+    // ── Sun ──────────────────────────────────────────────────────────────────
+    function Sun({ running, overdrive }) {
+      return (
+        <div style={{ position:"absolute", top:8, right:16, zIndex:10 }}>
+          <div style={{
+            width:48, height:48,
+            background: overdrive ? "radial-gradient(circle,#ff4400,#ff8800)" : "radial-gradient(circle,#ffe033,#ffb700)",
+            borderRadius:"50%",
+            boxShadow: overdrive
+              ? "0 0 0 6px rgba(255,68,0,0.3),0 0 30px #ff4400"
+              : running ? "0 0 0 6px rgba(255,220,50,0.3),0 0 20px #ffcc00" : "0 0 0 4px rgba(255,220,50,0.15)",
+            transition:"all 0.4s",
+            display:"flex", alignItems:"center", justifyContent:"center",
+            fontSize:"1.6rem",
+            animation: running ? (overdrive ? "spinFast 0.4s linear infinite" : "spinSlow 4s linear infinite") : "none",
+          }}>☀️</div>
+          <div style={{ textAlign:"center", fontSize:"0.5rem", color:"#2a5e12", fontFamily:"'Comic Sans MS',cursive", marginTop:2, fontWeight:700 }}>
+            SOLAR!
+          </div>
+        </div>
+      );
+    }
+
+    // ── FactoryBuilding ──────────────────────────────────────────────────────
+    function FactoryBuilding({ running, overdrive }) {
+      return (
+        <div style={{ position:"relative", width:200, flexShrink:0 }}>
+          <Sun running={running} overdrive={overdrive} />
+          <div style={{ display:"flex", gap:3, marginBottom:2, paddingLeft:20 }}>
+            {[0,1,2].map(i=>(
+              <div key={i} style={{
+                width:36, height:18,
+                background: running ? "linear-gradient(135deg,#1a6fff,#00cfff)" : "linear-gradient(135deg,#4488cc,#3377aa)",
+                border:"2px solid #0044aa", borderRadius:3,
+                display:"grid", gridTemplateColumns:"1fr 1fr", gap:1, padding:2,
+                transition:"background 0.5s",
+              }}>
+                {[0,1,2,3].map(j=>(
+                  <div key={j} style={{ background: running ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.1)", borderRadius:1 }} />
+                ))}
+              </div>
+            ))}
+          </div>
+          <div style={{ display:"flex", gap:8, paddingLeft:28, marginBottom:0 }}>
+            {[0,1].map(i=>(
+              <div key={i} style={{ display:"flex", flexDirection:"column", alignItems:"center" }}>
+                {running && [0,1,2].map(j=>(
+                  <div key={j} style={{
+                    fontSize:"0.85rem",
+                    animation:`leafPuff ${1.2+j*0.25}s ease-out infinite`,
+                    animationDelay:`${j*0.3+i*0.5}s`,
+                    marginBottom:1,
+                  }}>🍃</div>
+                ))}
+                <div style={{
+                  width:22, height:44,
+                  background:"linear-gradient(180deg,#3d8b1f,#2a5e12)",
+                  border:"2px solid #1a3d09",
+                  borderRadius:"4px 4px 0 0",
+                }} />
+              </div>
+            ))}
+          </div>
+          <div style={{
+            background:"linear-gradient(180deg,#4aad22 0%,#3d8b1f 60%,#2a5e12 100%)",
+            border:"3px solid #1a3d09", borderRadius:"10px 10px 0 0",
+            borderBottom:"none", padding:"10px 10px 0",
+            position:"relative", minHeight:90,
+          }}>
+            <div style={{ display:"flex", gap:8, justifyContent:"center", marginBottom:6 }}>
+              {[0,1,2].map(i=>(
+                <div key={i} style={{
+                  width:22, height:22,
+                  background: running ? (overdrive ? "radial-gradient(circle,#ff9900,#ff6600)" : "radial-gradient(circle,#fff9a0,#ffe033)") : "#1a3d09",
+                  border:"2px solid #1a3d09", borderRadius:3,
+                  boxShadow: running ? (overdrive ? "0 0 8px #ff6600" : "0 0 6px #ffe033") : "none",
+                  transition:"all 0.3s",
+                  animation: overdrive ? `blink${i} 0.${3+i}s infinite` : "none",
+                }} />
+              ))}
+            </div>
+            <div style={{
+              background:"#fff", border:"2px solid #1a3d09", borderRadius:6,
+              textAlign:"center", padding:"2px 6px",
+              fontFamily:"'Comic Sans MS','Chalkboard SE',cursive",
+              fontWeight:900, fontSize:"0.55rem", color:"#2a5e12",
+              lineHeight:1.3, margin:"0 4px",
+            }}>
+              🌿 ECO CARROT<br/>FACTORY 🥕
+            </div>
+            <div style={{
+              position:"absolute", bottom:0, right:-3,
+              width:32, height:32,
+              background:"#1a3d09", borderRadius:"50% 50% 0 0",
+              border:"2px solid #0a1f05", borderBottom:"none",
+              display:"flex", alignItems:"center", justifyContent:"center",
+            }}>
+              <div style={{ width:18, height:18, background:"#0a0f08", borderRadius:"50%" }} />
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ── ConveyorBelt ─────────────────────────────────────────────────────────
+    function ConveyorBelt({ carrots, beltOffset, overdrive }) {
+      return (
+        <div style={{ flex:1, position:"relative", minWidth:0, alignSelf:"flex-end" }}>
+          <div style={{
+            height:44,
+            background:"linear-gradient(180deg,#555 0%,#333 100%)",
+            border:"3px solid #222", borderRadius:4,
+            position:"relative", overflow:"hidden",
+          }}>
+            <div style={{
+              position:"absolute", inset:0,
+              backgroundImage:"repeating-linear-gradient(90deg,transparent,transparent 24px,rgba(255,255,255,0.07) 24px,rgba(255,255,255,0.07) 28px)",
+              backgroundPositionX:`${beltOffset % 28}px`,
+            }} />
+            <div style={{
+              position:"absolute", bottom:0, left:0, right:0, height:8,
+              backgroundImage:"repeating-linear-gradient(90deg,#444 0px,#444 18px,#333 18px,#333 20px)",
+              backgroundPositionX:`${beltOffset % 20}px`,
+            }} />
+            {carrots.map(c=>(
+              <div key={c.id} style={{
+                position:"absolute",
+                left:`${c.x}%`,
+                top:"50%",
+                transform:"translateY(-60%)",
+                fontSize: overdrive ? "1.5rem" : "1.3rem",
+                filter:"drop-shadow(0 2px 2px rgba(0,0,0,0.4))",
+                zIndex:2,
+              }}>🥕</div>
+            ))}
+          </div>
+          <div style={{ display:"flex", justifyContent:"space-between", marginTop:-4, paddingInline:2 }}>
+            {[0,1,2,3,4].map(i=>(
+              <div key={i} style={{
+                width:14, height:14,
+                background:"radial-gradient(circle at 40% 35%,#888,#333)",
+                border:"2px solid #111", borderRadius:"50%",
+              }} />
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    // ── Gauge ────────────────────────────────────────────────────────────────
+    function Gauge({ label, value, unit, color, blink, max=100 }) {
+      const pct = Math.min(typeof value === 'number' ? value / max : 1, 1);
+      const angle = -120 + pct * 240;
+      return (
+        <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:2,
+          animation: blink ? "blinkEl 0.3s infinite" : "none" }}>
+          <svg width="68" height="48" viewBox="0 0 68 48">
+            <circle cx="34" cy="40" r="30" fill="#1a1a1a" stroke="#444" strokeWidth="2" />
+            <path d="M10 40 A24 24 0 0 1 58 40" fill="none" stroke="#333" strokeWidth="5" strokeLinecap="round" />
+            <path d="M10 40 A24 24 0 0 1 58 40" fill="none"
+              stroke={color} strokeWidth="5" strokeLinecap="round"
+              strokeDasharray={`${pct * 75.4} 75.4`} />
+            <line
+              x1="34" y1="40"
+              x2={34 + 20 * Math.cos((angle - 90) * Math.PI / 180)}
+              y2={40 + 20 * Math.sin((angle - 90) * Math.PI / 180)}
+              stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="34" cy="40" r="3" fill="#fff" />
+          </svg>
+          <div style={{ fontSize:"0.6rem", fontFamily:"'Courier New',monospace", color:"#ccc", textAlign:"center", lineHeight:1.2 }}>
+            <div style={{ color, fontWeight:700 }}>{value}{unit}</div>
+            <div>{label}</div>
+          </div>
+        </div>
+      );
+    }
+
+    // ── Main App ─────────────────────────────────────────────────────────────
+    function CarrotFactory() {
+      const [running, setRunning] = useState(false);
+      const [leverRaw, setLeverRaw] = useState(0);
+      const [beltCarrots, setBeltCarrots] = useState([]);
+      const [boxCount, setBoxCount] = useState(0);
+      const [beltOffset, setBeltOffset] = useState(0);
+      const [overdrive, setOverdrive] = useState(false);
+      const [fallingCarrots, setFallingCarrots] = useState([]);
+
+      const leverVal = Math.min(leverRaw, 100);
+      const trackRef = useRef(null);
+      const dragging = useRef(false);
+
+      function leverFromEvent(e) {
+        if (!trackRef.current) return 0;
+        const rect = trackRef.current.getBoundingClientRect();
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        const raw = (rect.bottom - clientY) / rect.height;
+        return Math.max(0, Math.min(1.3, raw)) * 100;
+      }
+      function onLeverDown(e) {
+        if (overdrive) return;
+        dragging.current = true;
+        e.preventDefault();
+        setLeverRaw(leverFromEvent(e));
+      }
+      function onLeverMove(e) {
+        if (!dragging.current) return;
+        e.preventDefault();
+        const v = leverFromEvent(e);
+        setLeverRaw(v);
+        if (v > 102) {
+          setOverdrive(true);
+          setRunning(true);
+        }
+      }
+      function onLeverUp() { dragging.current = false; }
+
+      useEffect(() => {
+        window.addEventListener("mousemove", onLeverMove);
+        window.addEventListener("mouseup", onLeverUp);
+        window.addEventListener("touchmove", onLeverMove, { passive:false });
+        window.addEventListener("touchend", onLeverUp);
+        return () => {
+          window.removeEventListener("mousemove", onLeverMove);
+          window.removeEventListener("mouseup", onLeverUp);
+          window.removeEventListener("touchmove", onLeverMove);
+          window.removeEventListener("touchend", onLeverUp);
+        };
+      });
+
+      // Belt + carrot movement
+      useEffect(() => {
+        if (!running) return;
+        let af;
+        const speed = overdrive ? 28 : beltSpeed(leverVal);
+        function tick() {
+          setBeltOffset(p => p + speed);
+          setBeltCarrots(prev => {
+            const updated = prev.map(c => ({ ...c, x: c.x + speed * 0.15 }));
+            const fallen = updated.filter(c => c.x > 100);
+            if (fallen.length) {
+              fallen.forEach(() => {
+                setBoxCount(n => n + 1);
+                const fid = nextId();
+                setFallingCarrots(fc => [...fc, { id: fid }]);
+                setTimeout(() => setFallingCarrots(fc => fc.filter(f => f.id !== fid)), 700);
+              });
+            }
+            return updated.filter(c => c.x <= 100);
+          });
+          af = requestAnimationFrame(tick);
+        }
+        af = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(af);
+      }, [running, leverVal, overdrive]);
+
+      // Carrot spawner
+      useEffect(() => {
+        if (!running) return;
+        const interval = overdrive ? 120 : spawnInterval(leverVal);
+        if (!interval) return;
+        const t = setInterval(() => {
+          setBeltCarrots(prev => [...prev, { id: nextId(), x: 0 }]);
+        }, interval);
+        return () => clearInterval(t);
+      }, [running, leverVal, overdrive]);
+
+      function handleToggle() {
+        if (!running) { setRunning(true); setLeverRaw(30); }
+        else { setRunning(false); setLeverRaw(0); }
+      }
+
+      function handleReset() {
+        setRunning(false); setOverdrive(false); setLeverRaw(0);
+        setBeltCarrots([]); setFallingCarrots([]); setBoxCount(0); setBeltOffset(0);
+      }
+
+      const cpm   = (!running || leverVal <= 0) ? 0 : Math.round(60000 / (spawnInterval(leverVal) || 1));
+      const temp  = Math.min(Math.round(20 + (leverVal/100)*80 + (overdrive?50:0)), 160);
+      const solar = running ? Math.min(Math.round((leverVal/100)*100 + (overdrive?20:0)), 100) : 0;
+
+      return (
+        <div style={{
+          minHeight:"100vh",
+          background:"linear-gradient(180deg,#87CEEB 0%,#c8f0a0 60%,#6db83a 100%)",
+          display:"flex", flexDirection:"column", alignItems:"center",
+          padding:"16px",
+          fontFamily:"'Comic Sans MS','Chalkboard SE',cursive",
+          overflow:"hidden", position:"relative",
+        }}>
+
+          {/* Title */}
+          <div style={{ textAlign:"center", marginBottom:12 }}>
+            <h1 style={{
+              margin:0,
+              fontSize:"clamp(1.6rem,5vw,2.8rem)",
+              color:"#1a5c0a",
+              textShadow:"3px 3px 0 #a0d840, -1px -1px 0 #fff",
+              WebkitTextStroke:"1px #0a2e04",
+            }}>🥕 CARROT FACTORY 🏭</h1>
+            <div style={{ fontSize:"0.7rem", color:"#2a6e10", fontWeight:700, letterSpacing:"0.1em" }}>
+              100% SOLAR POWERED · ECO CERTIFIED™ 🌿
+            </div>
+          </div>
+
+          {overdrive && (
+            <div style={{
+              background:"#ff2200", color:"#fff", fontWeight:900,
+              padding:"6px 24px", borderRadius:20, fontSize:"1rem",
+              marginBottom:8, animation:"blinkEl 0.25s infinite",
+              boxShadow:"0 0 20px #ff0000", letterSpacing:"0.1em",
+            }}>
+              ⚠️ CARROT OVERDRIVE DETECTED ⚠️
+            </div>
+          )}
+
+          {/* Factory row */}
+          <div style={{
+            display:"flex", alignItems:"flex-end",
+            width:"100%", maxWidth:820, gap:0, marginBottom:8,
+            animation: overdrive ? "shake 0.15s infinite" : "none",
+          }}>
+            <FactoryBuilding running={running} overdrive={overdrive} />
+            <ConveyorBelt carrots={beltCarrots} beltOffset={beltOffset} overdrive={overdrive} />
+            <div style={{ position:"relative", flexShrink:0 }}>
+              {fallingCarrots.map(f=>(
+                <div key={f.id} style={{
+                  position:"absolute", top:-20, left:"50%",
+                  transform:"translateX(-50%)", fontSize:"1.2rem",
+                  animation:"fallDown 0.6s ease-in forwards",
+                  pointerEvents:"none", zIndex:10,
+                }}>🥕</div>
+              ))}
+              <CarrotBox count={boxCount} />
+            </div>
+          </div>
+
+          {/* Ground */}
+          <div style={{
+            width:"100%", maxWidth:820, height:14,
+            background:"linear-gradient(180deg,#6db83a,#4a8a1c)",
+            borderRadius:"0 0 8px 8px", border:"2px solid #2a5e12", marginBottom:12,
+          }} />
+
+          {/* Instrument Panel */}
+          <div style={{ width:"100%", maxWidth:820 }}>
+            <div style={{
+              background:"linear-gradient(180deg,#1c2c1c 0%,#111811 100%)",
+              border:"4px solid #2a5e12", borderRadius:16,
+              padding:"20px 16px 14px",
+              boxShadow:"0 6px 0 #0a1405, inset 0 2px 12px rgba(0,0,0,0.6), 0 0 20px rgba(42,94,18,0.3)",
+              display:"flex", gap:12, alignItems:"center",
+              flexWrap:"wrap", justifyContent:"center",
+              position:"relative",
+              animation: overdrive ? "overdrivePulse 0.4s infinite" : "none",
+            }}>
+              <div style={{
+                position:"absolute", top:-16, left:"50%", transform:"translateX(-50%)",
+                background:"#2a5e12", border:"2px solid #1a3d09", borderRadius:20,
+                padding:"2px 14px", fontFamily:"'Courier New',monospace",
+                fontSize:"0.6rem", color:"#aaffaa", fontWeight:700,
+                letterSpacing:"0.15em", whiteSpace:"nowrap",
+              }}>CONTROL PANEL MK-II</div>
+
+              {/* Gauges */}
+              <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", justifyContent:"center" }}>
+                <Gauge label="C/MIN"   value={overdrive ? 999  : cpm}   unit=""  color="#ff8800" blink={overdrive}   max={120} />
+                <Gauge label="TEMP °C" value={temp}                      unit="°" color={temp>120?"#ff2200":temp>80?"#ffaa00":"#44cc44"} blink={temp>120} max={160} />
+                <Gauge label="SOLAR %" value={overdrive ? 420  : solar}  unit="%" color="#33aaff" blink={overdrive}   max={100} />
+                <Gauge label="VIBES"   value={overdrive ? 100  : Math.round(leverVal)} unit="" color={overdrive?"#ff44ff":"#aa44ff"} blink={overdrive} max={100} />
+              </div>
+
+              <div style={{ width:2, height:90, background:"#2a5e12", borderRadius:1, flexShrink:0 }} />
+
+              {/* Lever */}
+              <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:4 }}>
+                <div style={{ fontSize:"0.6rem", fontFamily:"'Comic Sans MS',cursive", color:"#aaffaa", fontWeight:700, textAlign:"center", letterSpacing:"0.05em" }}>
+                  CARROTS/<br/>SECOND
+                </div>
+                <div style={{ display:"flex", gap:6, alignItems:"flex-start" }}>
+                  <div style={{ display:"flex", flexDirection:"column", justifyContent:"space-between", height:130, paddingBlock:4 }}>
+                    {["🚀","🏃","🐢"].map(e=>(<div key={e} style={{ fontSize:"0.85rem" }}>{e}</div>))}
+                  </div>
+                  <div
+                    ref={trackRef}
+                    onMouseDown={onLeverDown}
+                    onTouchStart={onLeverDown}
+                    style={{
+                      width:24, height:130,
+                      background:"linear-gradient(180deg,#ff4422 0%,#ffcc00 50%,#44cc44 100%)",
+                      border:"3px solid #222", borderRadius:12,
+                      position:"relative",
+                      cursor: overdrive ? "not-allowed" : "grab",
+                      boxShadow:"inset 0 2px 8px rgba(0,0,0,0.5)",
+                      userSelect:"none", flexShrink:0,
+                    }}>
+                    {[0.33,0.66,1.0].map(p=>(
+                      <div key={p} style={{
+                        position:"absolute", top:`${(1-p)*100}%`,
+                        left:-5, right:-5, height:2,
+                        background:"rgba(0,0,0,0.35)", borderRadius:1,
+                      }} />
+                    ))}
+                    {!overdrive ? (
+                      <div style={{
+                        position:"absolute",
+                        bottom:`calc(${Math.min(leverVal,100)}% - 14px)`,
+                        left:"50%", transform:"translateX(-50%)",
+                        width:32, height:28,
+                        background:"linear-gradient(180deg,#ddd,#999)",
+                        border:"3px solid #555", borderRadius:6,
+                        boxShadow:"0 3px 6px rgba(0,0,0,0.5)",
+                        cursor:"grab",
+                        display:"flex", alignItems:"center", justifyContent:"center",
+                        fontSize:"0.6rem", color:"#555", fontWeight:700, zIndex:2,
+                      }}>|||</div>
+                    ) : (
+                      <div style={{
+                        position:"absolute", bottom:-18, left:"50%",
+                        transform:"translateX(-40%) rotate(35deg)",
+                        fontSize:"1.2rem", animation:"wobble 0.2s infinite", zIndex:2,
+                      }}>🔧</div>
+                    )}
+                  </div>
+                </div>
+                <div style={{
+                  fontSize:"0.55rem",
+                  color: leverRaw > 100 ? "#ff4422" : "#88cc88",
+                  fontFamily:"'Courier New',monospace", fontWeight:700,
+                  animation: leverRaw > 100 ? "blinkEl 0.4s infinite" : "none",
+                }}>
+                  {overdrive ? "⚠ BROKEN" : `${Math.round(Math.min(leverVal,100))}%`}
+                </div>
+              </div>
+
+              <div style={{ width:2, height:90, background:"#2a5e12", borderRadius:1, flexShrink:0 }} />
+
+              {/* Buttons */}
+              <div style={{ display:"flex", flexDirection:"column", gap:8, alignItems:"center" }}>
+                <div
+                  onClick={overdrive ? undefined : handleToggle}
+                  style={{
+                    width:60, height:60,
+                    background: running
+                      ? (overdrive ? "radial-gradient(circle,#ff6600,#cc2200)" : "radial-gradient(circle,#66cc44,#3d8b1f)")
+                      : "radial-gradient(circle,#888,#444)",
+                    borderRadius:"50%", border:"4px solid #111",
+                    boxShadow: running
+                      ? (overdrive ? "0 0 20px #ff4400,0 4px 0 #111" : "0 0 14px #44cc44,0 4px 0 #111")
+                      : "0 4px 0 #111",
+                    cursor: overdrive ? "not-allowed" : "pointer",
+                    display:"flex", alignItems:"center", justifyContent:"center",
+                    fontSize:"1.6rem", transition:"all 0.2s",
+                    animation: overdrive ? "blinkEl 0.3s infinite" : "none",
+                    userSelect:"none",
+                  }}>
+                  {overdrive ? "💥" : running ? "⏹" : "▶"}
+                </div>
+                <div style={{ textAlign:"center", fontSize:"0.55rem", color:"#aaffaa",
+                  fontFamily:"'Courier New',monospace", fontWeight:700, letterSpacing:"0.1em" }}>
+                  {overdrive ? "MELTDOWN" : running ? "STOP" : "START"}
+                </div>
+
+                <button onClick={handleReset} style={{
+                  background: overdrive ? "#ff2200" : "#222",
+                  border:`2px solid ${overdrive ? "#ff6666" : "#555"}`,
+                  borderRadius:6,
+                  color: overdrive ? "#fff" : "#888",
+                  fontFamily:"'Comic Sans MS',cursive",
+                  fontSize:"0.65rem", padding:"5px 14px", cursor:"pointer",
+                  letterSpacing:"0.05em", fontWeight:700,
+                  animation: overdrive ? "blinkEl 0.45s infinite" : "none",
+                  boxShadow: overdrive ? "0 0 12px #ff2200" : "none",
+                  transition:"all 0.3s",
+                }}>
+                  {overdrive ? "🆘 RESET NOW" : "↺ RESET"}
+                </button>
+
+                <div style={{
+                  background:"#0a0f08", border:"2px solid #2a5e12", borderRadius:6,
+                  padding:"3px 8px", fontFamily:"'Courier New',monospace",
+                  fontSize:"0.65rem", color:"#44ff44", textAlign:"center",
+                  boxShadow:"inset 0 2px 6px rgba(0,0,0,0.5)", minWidth:64,
+                }}>
+                  <div style={{ fontSize:"0.5rem", color:"#2a5e12", letterSpacing:"0.1em" }}>TOTAL</div>
+                  <div style={{ fontWeight:700, fontSize:"1.1rem" }}>{boxCount}</div>
+                  <div style={{ fontSize:"0.5rem", color:"#2a5e12" }}>CARROTS</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ marginTop:10, fontSize:"0.6rem", color:"#2a6e10", letterSpacing:"0.1em", fontWeight:700 }}>
+            CARROT-FACTORY v2.0 · ZERO EMISSIONS · NO CARROTS HARMED 🥕
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<CarrotFactory />);
+  </script>
+</body>
+</html>
